@@ -1,6 +1,7 @@
 
 'use client';
 import { ReviewPanel } from "@/components/admin/review-panel";
+import { WrittenAnswersView } from "@/components/admin/written-answers-view";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { notFound, useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -150,6 +151,10 @@ export default function AdminReviewPage() {
         )
     }
 
+    // 授業審査の画面では採点パネルが動画審査用に切り替わるため、筆記の答案は別タブで閲覧させる。
+    // URL提出型の動画提出は答案を持たない別の提出物なので、答案がある場合だけ表示する。
+    const showWrittenAnswers = isLessonReview && !!exam && (submission.answers?.length ?? 0) > 0;
+
     const pageTitle = isLessonReview ? '授業審査レビュー' : '提出物のレビュー';
     const pageDescription = `試験の採点: "${exam?.title}"`;
 
@@ -205,13 +210,18 @@ export default function AdminReviewPage() {
             </Card>
 
             <Tabs defaultValue="hq" className="w-full">
-                <TabsList className="grid w-full grid-cols-2">
+                <TabsList className={`grid w-full ${showWrittenAnswers ? 'grid-cols-3' : 'grid-cols-2'}`}>
                     <TabsTrigger value="hq" className="font-headline">
                         本部レビュー
                     </TabsTrigger>
                     <TabsTrigger value="po" className="font-headline">
                         人事室レビュー
                     </TabsTrigger>
+                    {showWrittenAnswers && (
+                        <TabsTrigger value="written" className="font-headline">
+                            筆記試験の答案
+                        </TabsTrigger>
+                    )}
                 </TabsList>
                 <TabsContent value="hq">
                    <ReviewPanel
@@ -233,6 +243,11 @@ export default function AdminReviewPage() {
                         isLessonReview={isLessonReview}
                     />
                 </TabsContent>
+                {showWrittenAnswers && exam && (
+                    <TabsContent value="written">
+                        <WrittenAnswersView exam={exam} submission={submission} />
+                    </TabsContent>
+                )}
             </Tabs>
         </div>
     );

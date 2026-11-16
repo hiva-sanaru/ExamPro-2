@@ -123,8 +123,9 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
       return false;
     }
     if (isPersonnelOfficeView) {
-      // 人事室は常にレビュー可能（ただしUI上で特定の操作は制限される）
-      return false;
+      // 人事室レビュー（最終承認）はシステム管理者（人事室）だけが操作できる。
+      // 本部管理者には閲覧だけを許し、現場から最終承認まで進めてしまう事故を防ぐ。
+      return true;
     }
 
     if (currentUser.role === 'hq_administrator') {
