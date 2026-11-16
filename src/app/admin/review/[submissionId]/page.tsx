@@ -2,6 +2,7 @@
 'use client';
 import { ReviewPanel } from "@/components/admin/review-panel";
 import { WrittenAnswersView } from "@/components/admin/written-answers-view";
+import { isInLessonReviewStage } from "@/lib/lesson-review";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { notFound, useRouter, useParams } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -120,10 +121,9 @@ export default function AdminReviewPage() {
         notFound();
     }
     
-    // 動画審査とみなす条件を広げる: 授業審査待ち / lesson-review-only / URL提出済み
+    // 動画審査とみなす条件: 授業審査の段階 / lesson-review-only
     const isLessonReview =
-        submission.status === '授業審査待ち' ||
-        !!submission.lessonReviewUrl ||
+        isInLessonReviewStage(submission) ||
         submission.examId === 'lesson-review-only';
 
     // 本部名の表記ゆれ対応（例: 「浜松本部」「浜松」「浜松採点」など）

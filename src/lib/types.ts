@@ -43,6 +43,11 @@ export interface Grade {
     reviewer: string;
     reviewerName?: string;
     questionGrades?: { [questionId: string]: QuestionGrade };
+    // 授業審査の結果。筆記の採点（score/justification/questionGrades）を上書きしないよう別項目に持つ。
+    lessonReviewGrades?: LessonReviewGrades;
+    lessonReviewJustification?: string;
+    lessonReviewer?: string;
+    lessonReviewerName?: string;
 }
 
 export type LessonReviewGradeValue = 'Passed' | 'Failed' | 'NotSelected';

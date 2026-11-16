@@ -4,7 +4,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { gradeAnswer } from "@/ai/flows/grade-answer";
 import { useToast } from "@/hooks/use-toast";
-import type { Exam, Submission, QuestionGrade, User, Answer, Question, LessonReviewGradeValue, LessonReviewGrades } from "@/lib/types";
+import type { Exam, Submission, QuestionGrade, User, Answer, Question, LessonReviewGradeValue, LessonReviewGrades, Grade } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -86,7 +86,12 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
   const isPersonnelOfficeView = reviewerRole === "人事室";
 
   const [finalScore, setFinalScore] = useState<number | undefined>(submission.finalScore);
-  const [finalOutcome, setFinalOutcome] = useState<'Passed' | 'Failed' | undefined>(submission.finalOutcome);
+  // 授業審査では、submission.finalOutcome は人事室が授業審査を確定するまで筆記の合否を指す。
+  // 筆記の「合格」を授業審査の初期値にすると押し忘れで合格が確定するので、未確定なら空にする。
+  const initialFinalOutcome = isLessonReview && !submission.poGrade?.lessonReviewGrades
+    ? undefined
+    : submission.finalOutcome;
+  const [finalOutcome, setFinalOutcome] = useState<'Passed' | 'Failed' | undefined>(initialFinalOutcome);
 
   // State for lesson review date/time submission
   const [date1, setDate1] = useState<Date | undefined>(submission.lessonReviewDate1?.toDate());
@@ -148,16 +153,17 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
 
   const totalScore = useMemo(() => {
     if (!exam) return 0;
-    return Object.values(manualScores).reduce((acc, score) => acc + (score || 0), 0);
+    return Object.values(manualScores).reduce<number>((acc, score) => acc + (score || 0), 0);
   }, [manualScores, exam]);
   
   useEffect(() => {
-    if (finalOutcome === undefined && isPersonnelOfficeView) {
+    // 筆記は点数から合否の初期値を入れる。授業審査は点数と関係がないので、人事室に選んでもらう。
+    if (finalOutcome === undefined && isPersonnelOfficeView && !isLessonReview) {
       const threshold = 80;
       const score = finalScore ?? totalScore;
       setFinalOutcome(score >= threshold ? 'Passed' : 'Failed');
     }
-  }, [totalScore, finalScore, finalOutcome, isPersonnelOfficeView]);
+  }, [totalScore, finalScore, finalOutcome, isPersonnelOfficeView, isLessonReview]);
 
   useEffect(() => {
     const gradeData = reviewerRole === "人事室" ? submission.poGrade : submission.hqGrade;
@@ -184,8 +190,18 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
 
     setManualScores(initialScores);
     setAiJustifications(initialJustifications);
-    setOverallFeedback(gradeData?.justification || submission.poGrade?.justification || (isPersonnelOfficeView ? submission.hqGrade?.justification : '') || '');
-    setReviewerName(gradeData?.reviewerName || submission.poGrade?.reviewerName || (isPersonnelOfficeView ? submission.hqGrade?.reviewerName : '') || '');
+    if (isLessonReview) {
+      // 授業審査の特記事項・採点者は別項目から読む。修正前に保存されたデータは、
+      // 筆記の各問の点数を持たない grade に授業審査の内容が入っているので、それも読む。
+      const isLegacyLessonGrade = (g?: Grade) => !!g?.lessonReviewGrades && !g.questionGrades;
+      const lessonText = (g?: Grade) => g?.lessonReviewJustification ?? (isLegacyLessonGrade(g) ? g?.justification : undefined);
+      const lessonName = (g?: Grade) => g?.lessonReviewerName ?? (isLegacyLessonGrade(g) ? g?.reviewerName : undefined);
+      setOverallFeedback(lessonText(gradeData) || (isPersonnelOfficeView ? lessonText(submission.hqGrade) : '') || '');
+      setReviewerName(lessonName(gradeData) || (isPersonnelOfficeView ? lessonName(submission.hqGrade) : '') || '');
+    } else {
+      setOverallFeedback(gradeData?.justification || submission.poGrade?.justification || (isPersonnelOfficeView ? submission.hqGrade?.justification : '') || '');
+      setReviewerName(gradeData?.reviewerName || submission.poGrade?.reviewerName || (isPersonnelOfficeView ? submission.hqGrade?.reviewerName : '') || '');
+    }
 
     const initialLessonGrades: LessonReviewGrades = {};
     if (lessonReviewItems.length > 0) {
@@ -200,13 +216,13 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
     
     if (reviewerRole === "人事室") {
         setFinalScore(submission.finalScore ?? submission.hqGrade?.score);
-        setFinalOutcome(submission.finalOutcome);
+        setFinalOutcome(initialFinalOutcome);
     } else {
         setSchoolName(submission.lessonReviewSchoolName || '');
         setClassroomName(submission.lessonReviewClassroomName || '');
     }
 
-  }, [submission, reviewerRole, currentUser, lessonReviewItems]);
+  }, [submission, reviewerRole, currentUser, lessonReviewItems, isLessonReview, isPersonnelOfficeView]);
 
 
   const handleManualScoreChange = (questionId: string, score: string) => {
@@ -341,7 +357,7 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
             }
 
             const hqDraft: any = {
-              score: Object.values(newManualScores).reduce((acc, score) => acc + (score || 0), 0),
+              score: Object.values(newManualScores).reduce<number>((acc, score) => acc + (score || 0), 0),
               justification: overallFeedback,
               reviewer: 'AI Draft',
               reviewerName: reviewerName,
@@ -371,6 +387,10 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
 
 
   const handleSubmitReview = async () => {
+    if (isLessonReview && isPersonnelOfficeView && !finalOutcome) {
+      toast({ title: "入力エラー", description: "授業審査の最終的な合否（合格・不合格）を選んでください。", variant: "destructive" });
+      return;
+    }
     setIsSubmitting(true);
     
     let dataToUpdate: Partial<Submission> = {};
@@ -387,15 +407,28 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
         }
     }
 
+    // 授業審査では、既にある筆記の採点（各問の点数・特記事項・採点者）を残し、授業審査の結果だけを足す。
+    // 筆記の採点がない提出物（URL提出型の動画提出）は従来どおりの形で保存する。
+    const buildLessonReviewGrade = (existing?: Grade): Grade => ({
+        ...(existing?.questionGrades
+            ? existing
+            : { score: totalScore, justification: overallFeedback, reviewer: currentUser.id, reviewerName }),
+        lessonReviewGrades,
+        lessonReviewJustification: overallFeedback,
+        lessonReviewer: currentUser.id,
+        lessonReviewerName: reviewerName,
+    });
+
     if (reviewerRole === '本部') {
-        dataToUpdate.hqGrade = {
-            score: totalScore,
-            justification: overallFeedback,
-            reviewer: currentUser.id,
-            reviewerName: reviewerName,
-            ...(isLessonReview ? {} : { questionGrades }),
-            ...(isLessonReview ? { lessonReviewGrades } : {}),
-        };
+        dataToUpdate.hqGrade = isLessonReview
+            ? buildLessonReviewGrade(submission.hqGrade)
+            : {
+                score: totalScore,
+                justification: overallFeedback,
+                reviewer: currentUser.id,
+                reviewerName: reviewerName,
+                questionGrades,
+            };
 
         if (exam && !isLessonReview && totalScore >= 80 && exam.type === 'WrittenAndInterview' && exam.lessonReviewType === 'DateSubmission') {
             if (!date1 || !time1) {
@@ -432,14 +465,15 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
             }
         }
 
-        dataToUpdate.poGrade = {
-            score: totalScore,
-            justification: overallFeedback,
-            reviewer: currentUser.id,
-            reviewerName: reviewerName,
-            ...(isLessonReview ? {} : { questionGrades: poQuestionGrades }),
-            ...(isLessonReview ? { lessonReviewGrades } : {}),
-        };
+        dataToUpdate.poGrade = isLessonReview
+            ? buildLessonReviewGrade(submission.poGrade)
+            : {
+                score: totalScore,
+                justification: overallFeedback,
+                reviewer: currentUser.id,
+                reviewerName: reviewerName,
+                questionGrades: poQuestionGrades,
+            };
         
         if (isLessonReview) {
             dataToUpdate.finalOutcome = finalOutcome;
