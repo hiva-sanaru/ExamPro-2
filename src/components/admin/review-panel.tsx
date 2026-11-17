@@ -859,7 +859,7 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                                                 </Button>
                                                 </PopoverTrigger>
                                                 <PopoverContent className="w-auto p-0">
-                                                    <Calendar mode="single" selected={date1} onSelect={setDate1} initialFocus disabled={{ before: new Date() }}/>
+                                                    <Calendar mode="single" selected={date1} onSelect={setDate1} initialFocus />
                                                 </PopoverContent>
                                             </Popover>
                                             <Input type="time" value={time1} onChange={e => setTime1(e.target.value)} className="w-32 bg-white" />
@@ -882,7 +882,7 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                                                 </Button>
                                                 </PopoverTrigger>
                                                 <PopoverContent className="w-auto p-0">
-                                                    <Calendar mode="single" selected={date2} onSelect={setDate2} disabled={{ before: new Date() }} />
+                                                    <Calendar mode="single" selected={date2} onSelect={setDate2} />
                                                 </PopoverContent>
                                             </Popover>
                                             <Input type="time" value={time2} onChange={e => setTime2(e.target.value)} className="w-32 bg-white"/>
