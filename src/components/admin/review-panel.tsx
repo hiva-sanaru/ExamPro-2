@@ -71,6 +71,8 @@ interface AiJustifications {
 const LESSON_REVIEW_ITEMS: Record<string, string[]> = {
   'チューター昇給試験 初級': ['声・表情', 'けじめ', '丁寧', 'やる気アドバイス'],
   'チューター昇給試験 中級': ['スピーチ', '問題対処', 'リーダー性'],
+  // 個別指導スタッフ サブチーフ。試験名は Firestore 側にあるので「サブチーフ」の部分一致で拾う。
+  'サブチーフ': ['プラス発言', 'けじめ', '声・表情'],
 };
 
 export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSubmissionUpdate, isLessonReview }: ReviewPanelProps) {
@@ -514,18 +516,31 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
     setLessonReviewGrades(prev => ({ ...prev, [item]: value }));
   };
 
-  const GradeButton = ({ value, onClick, current }: { value: LessonReviewGradeValue, onClick: () => void, current: LessonReviewGradeValue }) => (
-    <Button
-      onClick={onClick}
-      variant={current === value ? (value === 'Passed' ? 'default' : 'destructive') : 'outline'}
-      className={cn("flex-1 text-xs px-2 h-8",
-        current === value && value === 'Passed' && "bg-green-600 hover:bg-green-700",
-        current === value && value === 'Failed' && "bg-red-600 hover:bg-red-600",
-      )}
-    >
-      {value === 'Passed' ? '合' : '否'}
-    </Button>
-  );
+  const LESSON_GRADE_LABELS: Record<Exclude<LessonReviewGradeValue, 'NotSelected'>, string> = {
+    Good: '良',
+    Fair: '可',
+    Failed: '否',
+    Passed: '合', // 2段階だったころの記録
+  };
+
+  const GradeButton = ({ value, onClick, current }: { value: Exclude<LessonReviewGradeValue, 'NotSelected'>, onClick: () => void, current: LessonReviewGradeValue }) => {
+    const selected = current === value;
+    return (
+      <Button
+        onClick={onClick}
+        variant={selected ? (value === 'Failed' ? 'destructive' : 'default') : 'outline'}
+        className={cn("flex-1 text-xs px-2 h-8",
+          selected && (value === 'Good' || value === 'Passed') && "bg-green-600 hover:bg-green-700",
+          selected && value === 'Fair' && "bg-amber-500 hover:bg-amber-600",
+          selected && value === 'Failed' && "bg-red-600 hover:bg-red-600",
+          // 閲覧だけの人にも、選ばれた評定ははっきり見せる
+          selected && "disabled:opacity-100",
+        )}
+      >
+        {LESSON_GRADE_LABELS[value]}
+      </Button>
+    );
+  };
 
   if (isLessonReview) {
     return (
@@ -535,7 +550,8 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                <CardDescription>提出された動画を確認し、各項目を評価してください。</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-              <fieldset disabled={isActionDisabled} className="disabled:opacity-70 space-y-6">
+              {/* 授業審査は閲覧だけの人（他本部・本部管理者が見る人事室レビューなど）も結果を読むので、欄全体は薄くしない */}
+              <fieldset disabled={isActionDisabled} className="space-y-6">
                   <div className="space-y-2">
                       <Label className="flex items-center gap-2"><Youtube className="w-4 h-4 text-muted-foreground" />提出されたURL</Label>
                       {submission.lessonReviewUrl ? (
@@ -550,13 +566,17 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                   {lessonReviewItems.length > 0 && (
                       <div className="space-y-4 pt-6 border-t">
                           <h3 className="text-lg font-semibold">動画評価項目</h3>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4">
                               {lessonReviewItems.map(item => (
                                   <div key={item} className="space-y-2">
                                       <Label htmlFor={`grade-${item}`} className="text-sm font-normal">{item}</Label>
                                       <div className="flex gap-2">
-                                          <GradeButton value="Passed" onClick={() => handleLessonGradeChange(item, 'Passed')} current={lessonReviewGrades[item]} />
-                                          <GradeButton value="Failed" onClick={() => handleLessonGradeChange(item, 'Failed')} current={lessonReviewGrades[item]} />
+                                          {lessonReviewGrades[item] === 'Passed' && (
+                                              <GradeButton value="Passed" onClick={() => {}} current="Passed" />
+                                          )}
+                                          {(['Good', 'Fair', 'Failed'] as const).map(value => (
+                                              <GradeButton key={value} value={value} onClick={() => handleLessonGradeChange(item, value)} current={lessonReviewGrades[item]} />
+                                          ))}
                                       </div>
                                   </div>
                               ))}
@@ -566,7 +586,7 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
               </fieldset>
           </CardContent>
           <CardFooter className="flex flex-col items-stretch gap-4 border-t pt-6">
-            <fieldset disabled={isActionDisabled} className="disabled:opacity-70 space-y-4">
+            <fieldset disabled={isActionDisabled} className="space-y-4">
                 {isPersonnelOfficeView && (
                   <div className="space-y-4">
                     <Label>最終的な合否（授業審査）</Label>
@@ -574,15 +594,15 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                         <Button 
                             onClick={() => setFinalOutcome('Passed')}
                             variant={finalOutcome === 'Passed' ? 'default' : 'outline'}
-                            className={cn("flex-1", finalOutcome === 'Passed' && "bg-green-600 hover:bg-green-700")}
+                            className={cn("flex-1", finalOutcome === 'Passed' && "bg-green-600 hover:bg-green-700 disabled:opacity-100")}
                         >
                             <ThumbsUp className="mr-2 h-4 w-4" />
                             合格
                         </Button>
-                        <Button 
+                        <Button
                             onClick={() => setFinalOutcome('Failed')}
                             variant={finalOutcome === 'Failed' ? 'destructive' : 'outline'}
-                            className="flex-1"
+                            className={cn("flex-1", finalOutcome === 'Failed' && "disabled:opacity-100")}
                         >
                             <ThumbsDown className="mr-2 h-4 w-4" />
                             不合格
@@ -596,22 +616,24 @@ export function ReviewPanel({ exam, submission, reviewerRole, currentUser, onSub
                         <Label htmlFor="overall-feedback">
                             {isPersonnelOfficeView ? "人事室からの特記事項 (最終承認)" : "特記事項"}
                         </Label>
-                        <Textarea 
-                            id="overall-feedback" 
-                            placeholder="この提出物に関する特記事項を記入してください..." 
+                        <Textarea
+                            id="overall-feedback"
+                            placeholder="この提出物に関する特記事項を記入してください..."
                             value={overallFeedback}
                             onChange={(e) => setOverallFeedback(e.target.value)}
+                            className="disabled:opacity-100"
                         />
                     </div>
                     <div className="w-full space-y-2">
                         <Label htmlFor="reviewer-name">
                           {isPersonnelOfficeView ? "承認者名" : "採点者名"}
                         </Label>
-                        <Input 
-                            id="reviewer-name" 
+                        <Input
+                            id="reviewer-name"
                             placeholder="採点者の氏名を入力してください"
                             value={reviewerName}
                             onChange={(e) => setReviewerName(e.target.value)}
+                            className="disabled:opacity-100"
                         />
                     </div>
                 </div>

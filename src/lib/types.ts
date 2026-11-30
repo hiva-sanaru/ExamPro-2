@@ -50,7 +50,9 @@ export interface Grade {
     lessonReviewerName?: string;
 }
 
-export type LessonReviewGradeValue = 'Passed' | 'Failed' | 'NotSelected';
+// 授業審査の各項目は「良」「可」「否」で付ける（2026-11 人事室の要望）。
+// 'Passed'（合）は2段階だったころに保存された記録で、書き換えずに「合」と表示するためだけに残す。
+export type LessonReviewGradeValue = 'Good' | 'Fair' | 'Failed' | 'Passed' | 'NotSelected';
 
 export interface LessonReviewGrades {
   [itemName: string]: LessonReviewGradeValue;
